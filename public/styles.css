@@ -111,6 +111,42 @@ header h1 {
   background: #5a6fd8;
 }
 
+/* Quick Breaks Styles */
+.quick-breaks {
+  margin-top: 20px;
+  padding: 20px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 2px solid #e1e5e9;
+}
+
+.quick-breaks h4 {
+  margin-bottom: 15px;
+  color: #333;
+  font-size: 1.1rem;
+}
+
+.break-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 10px;
+}
+
+.break-btn {
+  padding: 10px 15px;
+  background: #ffa726;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.3s;
+  font-size: 14px;
+}
+
+.break-btn:hover {
+  background: #ff9800;
+}
 .exercise-list {
   max-height: 300px;
   overflow-y: auto;
@@ -129,8 +165,25 @@ header h1 {
   background: #f8f9fa;
   border-radius: 6px;
   border-left: 4px solid #667eea;
+  cursor: move;
+  transition: all 0.3s;
+  position: relative;
 }
 
+.exercise-item:hover {
+  background: #e9ecef;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.exercise-item.dragging {
+  opacity: 0.5;
+  transform: rotate(5deg);
+}
+
+.exercise-item.drag-over {
+  border-top: 3px solid #667eea;
+}
 .exercise-item.break {
   border-left-color: #ffa726;
 }
@@ -143,6 +196,38 @@ header h1 {
   flex: 1;
 }
 
+.drag-handle {
+  cursor: move;
+  color: #999;
+  margin-right: 10px;
+  font-size: 18px;
+  user-select: none;
+}
+
+.drag-handle:hover {
+  color: #667eea;
+}
+
+.exercise-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.edit-exercise {
+  background: #2196f3;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background 0.3s;
+}
+
+.edit-exercise:hover {
+  background: #1976d2;
+}
 .exercise-name {
   font-weight: 500;
   margin-bottom: 4px;
@@ -265,6 +350,14 @@ header h1 {
   transition: all 0.3s;
 }
 
+.edit-routine {
+  background: #2196f3;
+  color: white;
+}
+
+.edit-routine:hover {
+  background: #1976d2;
+}
 .start-routine {
   background: #667eea;
   color: white;

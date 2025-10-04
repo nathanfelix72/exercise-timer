@@ -9,13 +9,13 @@ class ExerciseTimer {
     this.soundEnabled = true;
 
     this.currentExercises = [];
-    this.savedRoutines = this.loadRoutines();
+    this.savedRoutines = [];
+    this.editingRoutineId = null;
+    this.editingExerciseId = null;
 
     this.initializeElements();
     this.bindEvents();
-    this.updateSavedRoutinesDisplay();
-
-    // Audio context for beep sounds
+    this.loadRoutines(); // Load routines from API
     this.audioContext = null;
     this.initializeAudio();
   }
@@ -70,6 +70,14 @@ class ExerciseTimer {
       this.soundEnabled = e.target.checked;
     });
 
+    // Quick break buttons
+    document.querySelectorAll(".break-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const duration = parseInt(e.target.dataset.duration);
+        this.addQuickBreak(duration);
+      });
+    });
+
     // Enter key support for adding exercises
     this.exerciseNameInput.addEventListener("keypress", (e) => {
       if (e.key === "Enter") this.exerciseDurationInput.focus();
@@ -120,14 +128,30 @@ class ExerciseTimer {
       return;
     }
 
-    const exercise = {
-      id: Date.now(),
-      name,
-      duration,
-      type,
-    };
+    if (this.editingExerciseId) {
+      // Edit existing exercise
+      const exerciseIndex = this.currentExercises.findIndex(
+        (ex) => ex.id === this.editingExerciseId
+      );
+      if (exerciseIndex !== -1) {
+        this.currentExercises[exerciseIndex] = {
+          ...this.currentExercises[exerciseIndex],
+          name,
+          duration,
+          type,
+        };
+      }
+    } else {
+      // Add new exercise
+      const exercise = {
+        id: Date.now(),
+        name,
+        duration,
+        type,
+      };
+      this.currentExercises.push(exercise);
+    }
 
-    this.currentExercises.push(exercise);
     this.updateExerciseList();
     this.clearExerciseForm();
   }
@@ -137,6 +161,20 @@ class ExerciseTimer {
     this.exerciseDurationInput.value = "";
     this.exerciseTypeSelect.value = "exercise";
     this.exerciseNameInput.focus();
+    this.editingExerciseId = null;
+    this.addExerciseBtn.textContent = "Add Exercise";
+  }
+
+  addQuickBreak(duration) {
+    const exercise = {
+      id: Date.now(),
+      name: `Break (${duration}s)`,
+      duration: duration,
+      type: "break",
+    };
+
+    this.currentExercises.push(exercise);
+    this.updateExerciseList();
   }
 
   updateExerciseList() {
@@ -148,18 +186,24 @@ class ExerciseTimer {
 
     this.exerciseList.innerHTML = this.currentExercises
       .map(
-        (exercise) => `
-            <div class="exercise-item ${exercise.type}">
+        (exercise, index) => `
+            <div class="exercise-item ${exercise.type}" draggable="true" data-id="${exercise.id}" data-index="${index}">
+                <span class="drag-handle">⋮⋮</span>
                 <div class="exercise-info">
                     <div class="exercise-name">${exercise.name}</div>
                     <div class="exercise-duration">${this.formatTime(exercise.duration)}</div>
                 </div>
                 <span class="exercise-type-label ${exercise.type}">${exercise.type}</span>
-                <button class="remove-exercise" onclick="timer.removeExercise(${exercise.id})">Remove</button>
+                <div class="exercise-actions">
+                    <button class="edit-exercise" onclick="timer.editExercise(${exercise.id})">Edit</button>
+                    <button class="remove-exercise" onclick="timer.removeExercise(${exercise.id})">Remove</button>
+                </div>
             </div>
         `
       )
       .join("");
+
+    this.setupDragAndDrop();
   }
 
   removeExercise(id) {
@@ -169,7 +213,74 @@ class ExerciseTimer {
     this.updateExerciseList();
   }
 
-  saveRoutine() {
+  editExercise(id) {
+    const exercise = this.currentExercises.find((ex) => ex.id === id);
+    if (!exercise) return;
+
+    this.exerciseNameInput.value = exercise.name;
+    this.exerciseDurationInput.value = exercise.duration;
+    this.exerciseTypeSelect.value = exercise.type;
+    this.editingExerciseId = id;
+    this.addExerciseBtn.textContent = "Update Exercise";
+    this.exerciseNameInput.focus();
+  }
+
+  setupDragAndDrop() {
+    const exerciseItems = this.exerciseList.querySelectorAll(".exercise-item");
+
+    exerciseItems.forEach((item) => {
+      item.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", e.target.dataset.id);
+        e.target.classList.add("dragging");
+      });
+
+      item.addEventListener("dragend", (e) => {
+        e.target.classList.remove("dragging");
+      });
+
+      item.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        const draggingItem = this.exerciseList.querySelector(".dragging");
+        if (draggingItem !== item) {
+          item.classList.add("drag-over");
+        }
+      });
+
+      item.addEventListener("dragleave", (e) => {
+        item.classList.remove("drag-over");
+      });
+
+      item.addEventListener("drop", (e) => {
+        e.preventDefault();
+        item.classList.remove("drag-over");
+
+        const draggedId = parseInt(e.dataTransfer.getData("text/plain"));
+        const targetId = parseInt(item.dataset.id);
+
+        if (draggedId !== targetId) {
+          this.reorderExercises(draggedId, targetId);
+        }
+      });
+    });
+  }
+
+  reorderExercises(draggedId, targetId) {
+    const draggedIndex = this.currentExercises.findIndex(
+      (ex) => ex.id === draggedId
+    );
+    const targetIndex = this.currentExercises.findIndex(
+      (ex) => ex.id === targetId
+    );
+
+    if (draggedIndex === -1 || targetIndex === -1) return;
+
+    const draggedExercise = this.currentExercises.splice(draggedIndex, 1)[0];
+    this.currentExercises.splice(targetIndex, 0, draggedExercise);
+
+    this.updateExerciseList();
+  }
+
+  async saveRoutine() {
     const routineName = this.routineNameInput.value.trim();
 
     if (!routineName) {
@@ -182,49 +293,128 @@ class ExerciseTimer {
       return;
     }
 
-    const routine = {
-      id: Date.now(),
+    const routineData = {
       name: routineName,
-      exercises: [...this.currentExercises],
-      totalDuration: this.currentExercises.reduce(
-        (sum, ex) => sum + ex.duration,
-        0
-      ),
-      createdAt: new Date().toISOString(),
+      exercises: this.currentExercises.map(ex => ({
+        name: ex.name,
+        duration: ex.duration,
+        type: ex.type
+      }))
     };
 
-    this.savedRoutines.push(routine);
-    this.saveRoutines();
-    this.updateSavedRoutinesDisplay();
-    this.clearCurrentRoutine();
+    try {
+      if (this.editingRoutineId) {
+        // Edit existing routine
+        await this.updateRoutineInAPI(this.editingRoutineId, routineData);
+        alert("Routine updated successfully!");
+      } else {
+        // Create new routine
+        await this.saveRoutineToAPI(routineData);
+        alert("Routine saved successfully!");
+      }
 
-    alert("Routine saved successfully!");
+      await this.loadRoutines();
+      this.clearCurrentRoutine();
+    } catch (error) {
+      alert("Error saving routine: " + error.message);
+    }
   }
 
   clearCurrentRoutine() {
     this.currentExercises = [];
     this.routineNameInput.value = "";
+    this.editingRoutineId = null;
+    this.saveRoutineBtn.textContent = "Save Routine";
     this.updateExerciseList();
   }
 
-  loadRoutines() {
+  editRoutine(id) {
+    const routine = this.savedRoutines.find((r) => r.id === id);
+    if (!routine) return;
+
+    this.routineNameInput.value = routine.name;
+    this.currentExercises = [...routine.exercises];
+    this.editingRoutineId = id;
+    this.saveRoutineBtn.textContent = "Update Routine";
+    this.updateExerciseList();
+
+    // Scroll to top
+    document
+      .getElementById("builder-section")
+      .scrollIntoView({ behavior: "smooth" });
+  }
+
+  async loadRoutines() {
     try {
-      const saved = localStorage.getItem("exercise-routines");
-      return saved ? JSON.parse(saved) : [];
+      const response = await fetch('/api/routines');
+      if (!response.ok) {
+        throw new Error('Failed to load routines');
+      }
+      this.savedRoutines = await response.json();
+      this.updateSavedRoutinesDisplay();
     } catch (error) {
       console.error("Error loading routines:", error);
-      return [];
+      this.savedRoutines = [];
+      this.updateSavedRoutinesDisplay();
     }
   }
 
-  saveRoutines() {
+  async saveRoutineToAPI(routineData) {
     try {
-      localStorage.setItem(
-        "exercise-routines",
-        JSON.stringify(this.savedRoutines)
-      );
+      const response = await fetch('/api/routines', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(routineData)
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to save routine');
+      }
+      
+      return await response.json();
     } catch (error) {
-      console.error("Error saving routines:", error);
+      console.error("Error saving routine:", error);
+      throw error;
+    }
+  }
+
+  async updateRoutineInAPI(id, routineData) {
+    try {
+      const response = await fetch(`/api/routines/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(routineData)
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to update routine');
+      }
+      
+      return await response.json();
+    } catch (error) {
+      console.error("Error updating routine:", error);
+      throw error;
+    }
+  }
+
+  async deleteRoutineFromAPI(id) {
+    try {
+      const response = await fetch(`/api/routines/${id}`, {
+        method: 'DELETE'
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to delete routine');
+      }
+      
+      return await response.json();
+    } catch (error) {
+      console.error("Error deleting routine:", error);
+      throw error;
     }
   }
 
@@ -245,6 +435,7 @@ class ExerciseTimer {
                 </div>
                 <div class="routine-card-actions">
                     <button class="start-routine" onclick="timer.startRoutine(${routine.id})">Start Routine</button>
+                    <button class="edit-routine" onclick="timer.editRoutine(${routine.id})">Edit</button>
                     <button class="delete-routine" onclick="timer.deleteRoutine(${routine.id})">Delete</button>
                 </div>
             </div>
@@ -253,13 +444,14 @@ class ExerciseTimer {
       .join("");
   }
 
-  deleteRoutine(id) {
+  async deleteRoutine(id) {
     if (confirm("Are you sure you want to delete this routine?")) {
-      this.savedRoutines = this.savedRoutines.filter(
-        (routine) => routine.id !== id
-      );
-      this.saveRoutines();
-      this.updateSavedRoutinesDisplay();
+      try {
+        await this.deleteRoutineFromAPI(id);
+        await this.loadRoutines();
+      } catch (error) {
+        alert("Error deleting routine: " + error.message);
+      }
     }
   }
 
