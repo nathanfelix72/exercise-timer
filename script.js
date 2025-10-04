@@ -1,0 +1,478 @@
+class ExerciseTimer {
+  constructor() {
+    this.currentRoutine = null;
+    this.currentExerciseIndex = 0;
+    this.timeRemaining = 0;
+    this.isRunning = false;
+    this.isPaused = false;
+    this.timer = null;
+    this.soundEnabled = true;
+
+    this.currentExercises = [];
+    this.savedRoutines = this.loadRoutines();
+
+    this.initializeElements();
+    this.bindEvents();
+    this.updateSavedRoutinesDisplay();
+
+    // Audio context for beep sounds
+    this.audioContext = null;
+    this.initializeAudio();
+  }
+
+  initializeElements() {
+    // Builder elements
+    this.routineNameInput = document.getElementById("routine-name");
+    this.exerciseNameInput = document.getElementById("exercise-name");
+    this.exerciseDurationInput = document.getElementById("exercise-duration");
+    this.exerciseTypeSelect = document.getElementById("exercise-type");
+    this.addExerciseBtn = document.getElementById("add-exercise");
+    this.exerciseList = document.getElementById("exercise-list");
+    this.saveRoutineBtn = document.getElementById("save-routine");
+    this.clearRoutineBtn = document.getElementById("clear-routine");
+    this.savedRoutinesContainer = document.getElementById("saved-routines");
+
+    // Timer elements
+    this.builderSection = document.getElementById("builder-section");
+    this.routinesSection = document.getElementById("routines-section");
+    this.timerSection = document.getElementById("timer-section");
+    this.routineTitle = document.getElementById("routine-title");
+    this.backToRoutinesBtn = document.getElementById("back-to-routines");
+    this.currentExerciseName = document.getElementById("current-exercise-name");
+    this.exerciseTypeBadge = document.getElementById("exercise-type-badge");
+    this.timeRemainingDisplay = document.getElementById("time-remaining");
+    this.nextExerciseName = document.getElementById("next-exercise-name");
+    this.currentStep = document.getElementById("current-step");
+    this.totalSteps = document.getElementById("total-steps");
+    this.overallProgress = document.getElementById("overall-progress");
+    this.startPauseBtn = document.getElementById("start-pause-btn");
+    this.skipBtn = document.getElementById("skip-btn");
+    this.resetBtn = document.getElementById("reset-btn");
+    this.soundEnabledCheckbox = document.getElementById("sound-enabled");
+    this.progressRingCircle = document.querySelector(".progress-ring-circle");
+    this.timerCircle = document.querySelector(".timer-circle");
+    this.timerText = document.querySelector(".timer-text");
+  }
+
+  bindEvents() {
+    this.addExerciseBtn.addEventListener("click", () => this.addExercise());
+    this.saveRoutineBtn.addEventListener("click", () => this.saveRoutine());
+    this.clearRoutineBtn.addEventListener("click", () =>
+      this.clearCurrentRoutine()
+    );
+    this.backToRoutinesBtn.addEventListener("click", () =>
+      this.showRoutinesList()
+    );
+    this.startPauseBtn.addEventListener("click", () => this.toggleTimer());
+    this.skipBtn.addEventListener("click", () => this.skipExercise());
+    this.resetBtn.addEventListener("click", () => this.resetTimer());
+    this.soundEnabledCheckbox.addEventListener("change", (e) => {
+      this.soundEnabled = e.target.checked;
+    });
+
+    // Enter key support for adding exercises
+    this.exerciseNameInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") this.exerciseDurationInput.focus();
+    });
+    this.exerciseDurationInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") this.addExercise();
+    });
+  }
+
+  async initializeAudio() {
+    try {
+      this.audioContext = new (window.AudioContext ||
+        window.webkitAudioContext)();
+    } catch (error) {
+      console.log("Audio context not available");
+    }
+  }
+
+  playBeep(frequency = 800, duration = 200) {
+    if (!this.soundEnabled || !this.audioContext) return;
+
+    const oscillator = this.audioContext.createOscillator();
+    const gainNode = this.audioContext.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(this.audioContext.destination);
+
+    oscillator.frequency.value = frequency;
+    oscillator.type = "sine";
+
+    gainNode.gain.setValueAtTime(0.3, this.audioContext.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(
+      0.01,
+      this.audioContext.currentTime + duration / 1000
+    );
+
+    oscillator.start(this.audioContext.currentTime);
+    oscillator.stop(this.audioContext.currentTime + duration / 1000);
+  }
+
+  addExercise() {
+    const name = this.exerciseNameInput.value.trim();
+    const duration = parseInt(this.exerciseDurationInput.value);
+    const type = this.exerciseTypeSelect.value;
+
+    if (!name || !duration || duration <= 0) {
+      alert("Please enter a valid exercise name and duration.");
+      return;
+    }
+
+    const exercise = {
+      id: Date.now(),
+      name,
+      duration,
+      type,
+    };
+
+    this.currentExercises.push(exercise);
+    this.updateExerciseList();
+    this.clearExerciseForm();
+  }
+
+  clearExerciseForm() {
+    this.exerciseNameInput.value = "";
+    this.exerciseDurationInput.value = "";
+    this.exerciseTypeSelect.value = "exercise";
+    this.exerciseNameInput.focus();
+  }
+
+  updateExerciseList() {
+    if (this.currentExercises.length === 0) {
+      this.exerciseList.innerHTML =
+        '<div class="empty-state"><h3>No exercises added</h3><p>Add exercises to build your routine</p></div>';
+      return;
+    }
+
+    this.exerciseList.innerHTML = this.currentExercises
+      .map(
+        (exercise) => `
+            <div class="exercise-item ${exercise.type}">
+                <div class="exercise-info">
+                    <div class="exercise-name">${exercise.name}</div>
+                    <div class="exercise-duration">${this.formatTime(exercise.duration)}</div>
+                </div>
+                <span class="exercise-type-label ${exercise.type}">${exercise.type}</span>
+                <button class="remove-exercise" onclick="timer.removeExercise(${exercise.id})">Remove</button>
+            </div>
+        `
+      )
+      .join("");
+  }
+
+  removeExercise(id) {
+    this.currentExercises = this.currentExercises.filter(
+      (exercise) => exercise.id !== id
+    );
+    this.updateExerciseList();
+  }
+
+  saveRoutine() {
+    const routineName = this.routineNameInput.value.trim();
+
+    if (!routineName) {
+      alert("Please enter a routine name.");
+      return;
+    }
+
+    if (this.currentExercises.length === 0) {
+      alert("Please add at least one exercise to the routine.");
+      return;
+    }
+
+    const routine = {
+      id: Date.now(),
+      name: routineName,
+      exercises: [...this.currentExercises],
+      totalDuration: this.currentExercises.reduce(
+        (sum, ex) => sum + ex.duration,
+        0
+      ),
+      createdAt: new Date().toISOString(),
+    };
+
+    this.savedRoutines.push(routine);
+    this.saveRoutines();
+    this.updateSavedRoutinesDisplay();
+    this.clearCurrentRoutine();
+
+    alert("Routine saved successfully!");
+  }
+
+  clearCurrentRoutine() {
+    this.currentExercises = [];
+    this.routineNameInput.value = "";
+    this.updateExerciseList();
+  }
+
+  loadRoutines() {
+    try {
+      const saved = localStorage.getItem("exercise-routines");
+      return saved ? JSON.parse(saved) : [];
+    } catch (error) {
+      console.error("Error loading routines:", error);
+      return [];
+    }
+  }
+
+  saveRoutines() {
+    try {
+      localStorage.setItem(
+        "exercise-routines",
+        JSON.stringify(this.savedRoutines)
+      );
+    } catch (error) {
+      console.error("Error saving routines:", error);
+    }
+  }
+
+  updateSavedRoutinesDisplay() {
+    if (this.savedRoutines.length === 0) {
+      this.savedRoutinesContainer.innerHTML =
+        '<div class="empty-state"><h3>No saved routines</h3><p>Create and save your first routine to get started</p></div>';
+      return;
+    }
+
+    this.savedRoutinesContainer.innerHTML = this.savedRoutines
+      .map(
+        (routine) => `
+            <div class="routine-card">
+                <h3>${routine.name}</h3>
+                <div class="routine-summary">
+                    ${routine.exercises.length} exercises • ${this.formatTime(routine.totalDuration)} total
+                </div>
+                <div class="routine-card-actions">
+                    <button class="start-routine" onclick="timer.startRoutine(${routine.id})">Start Routine</button>
+                    <button class="delete-routine" onclick="timer.deleteRoutine(${routine.id})">Delete</button>
+                </div>
+            </div>
+        `
+      )
+      .join("");
+  }
+
+  deleteRoutine(id) {
+    if (confirm("Are you sure you want to delete this routine?")) {
+      this.savedRoutines = this.savedRoutines.filter(
+        (routine) => routine.id !== id
+      );
+      this.saveRoutines();
+      this.updateSavedRoutinesDisplay();
+    }
+  }
+
+  startRoutine(id) {
+    const routine = this.savedRoutines.find((r) => r.id === id);
+    if (!routine) return;
+
+    this.currentRoutine = routine;
+    this.currentExerciseIndex = 0;
+    this.isRunning = false;
+    this.isPaused = false;
+
+    this.showTimerView();
+    this.updateTimerDisplay();
+    this.resetProgressRing();
+  }
+
+  showTimerView() {
+    this.builderSection.style.display = "none";
+    this.routinesSection.style.display = "none";
+    this.timerSection.style.display = "block";
+
+    this.routineTitle.textContent = this.currentRoutine.name;
+    this.totalSteps.textContent = this.currentRoutine.exercises.length;
+  }
+
+  showRoutinesList() {
+    this.timerSection.style.display = "none";
+    this.builderSection.style.display = "block";
+    this.routinesSection.style.display = "block";
+
+    this.stopTimer();
+    this.currentRoutine = null;
+  }
+
+  updateTimerDisplay() {
+    if (!this.currentRoutine) return;
+
+    const currentExercise =
+      this.currentRoutine.exercises[this.currentExerciseIndex];
+    const nextExercise =
+      this.currentRoutine.exercises[this.currentExerciseIndex + 1];
+
+    if (!this.isRunning) {
+      this.timeRemaining = currentExercise.duration;
+    }
+
+    // Update current exercise info
+    this.currentExerciseName.textContent = currentExercise.name;
+    this.exerciseTypeBadge.textContent = currentExercise.type.toUpperCase();
+    this.exerciseTypeBadge.className = `exercise-type-badge ${currentExercise.type}`;
+
+    // Update time display
+    this.timeRemainingDisplay.textContent = this.formatTime(this.timeRemaining);
+
+    // Update next exercise
+    if (nextExercise) {
+      this.nextExerciseName.textContent = nextExercise.name;
+    } else {
+      this.nextExerciseName.textContent = "Finished!";
+    }
+
+    // Update progress
+    this.currentStep.textContent = this.currentExerciseIndex + 1;
+    const progressPercent =
+      (this.currentExerciseIndex / this.currentRoutine.exercises.length) * 100;
+    this.overallProgress.style.width = `${progressPercent}%`;
+
+    // Update progress ring
+    this.updateProgressRing(currentExercise.duration, this.timeRemaining);
+
+    // Update button state
+    this.startPauseBtn.textContent = this.isRunning ? "Pause" : "Start";
+    this.startPauseBtn.className = this.isRunning
+      ? "control-btn primary pause"
+      : "control-btn primary";
+  }
+
+  updateProgressRing(totalTime, timeRemaining) {
+    const circumference = 2 * Math.PI * 90; // radius = 90
+    const progress = (totalTime - timeRemaining) / totalTime;
+    const offset = circumference - progress * circumference;
+
+    this.progressRingCircle.style.strokeDashoffset = offset;
+    this.progressRingCircle.classList.toggle("active", this.isRunning);
+  }
+
+  resetProgressRing() {
+    const circumference = 2 * Math.PI * 90;
+    this.progressRingCircle.style.strokeDashoffset = circumference;
+    this.progressRingCircle.classList.remove("active");
+  }
+
+  toggleTimer() {
+    if (!this.currentRoutine) return;
+
+    if (this.isRunning) {
+      this.pauseTimer();
+    } else {
+      this.startTimer();
+    }
+  }
+
+  startTimer() {
+    if (!this.currentRoutine) return;
+
+    // Resume audio context if needed
+    if (this.audioContext && this.audioContext.state === "suspended") {
+      this.audioContext.resume();
+    }
+
+    this.isRunning = true;
+    this.isPaused = false;
+
+    this.timer = setInterval(() => {
+      this.timeRemaining--;
+      this.updateTimerDisplay();
+
+      // Warning beeps in last 3 seconds
+      if (this.timeRemaining <= 3 && this.timeRemaining > 0) {
+        this.playBeep(1000, 150);
+        this.timerText.classList.add("warning");
+        this.timerCircle.classList.add("pulse");
+      } else {
+        this.timerText.classList.remove("warning");
+        this.timerCircle.classList.remove("pulse");
+      }
+
+      if (this.timeRemaining <= 0) {
+        this.completeCurrentExercise();
+      }
+    }, 1000);
+  }
+
+  pauseTimer() {
+    this.isRunning = false;
+    this.isPaused = true;
+    this.stopTimer();
+  }
+
+  stopTimer() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    this.isRunning = false;
+    this.timerText.classList.remove("warning");
+    this.timerCircle.classList.remove("pulse");
+  }
+
+  completeCurrentExercise() {
+    this.stopTimer();
+
+    // Play completion sound
+    this.playBeep(1200, 300);
+
+    // Move to next exercise
+    this.currentExerciseIndex++;
+
+    if (this.currentExerciseIndex >= this.currentRoutine.exercises.length) {
+      this.completeRoutine();
+    } else {
+      // Auto-start next exercise after a brief pause
+      setTimeout(() => {
+        this.updateTimerDisplay();
+        this.startTimer();
+      }, 1000);
+    }
+  }
+
+  completeRoutine() {
+    // Play completion sound sequence
+    setTimeout(() => this.playBeep(800, 200), 0);
+    setTimeout(() => this.playBeep(1000, 200), 200);
+    setTimeout(() => this.playBeep(1200, 400), 400);
+
+    this.overallProgress.style.width = "100%";
+    this.currentExerciseName.textContent = "Routine Complete!";
+    this.exerciseTypeBadge.textContent = "FINISHED";
+    this.exerciseTypeBadge.className = "exercise-type-badge";
+    this.timeRemainingDisplay.textContent = "00:00";
+    this.nextExerciseName.textContent = "Great job!";
+
+    this.startPauseBtn.textContent = "Start";
+    this.startPauseBtn.className = "control-btn primary";
+
+    alert("Congratulations! You completed your routine!");
+  }
+
+  skipExercise() {
+    if (
+      !this.currentRoutine ||
+      this.currentExerciseIndex >= this.currentRoutine.exercises.length
+    )
+      return;
+
+    this.stopTimer();
+    this.completeCurrentExercise();
+  }
+
+  resetTimer() {
+    this.stopTimer();
+    this.currentExerciseIndex = 0;
+    this.updateTimerDisplay();
+    this.resetProgressRing();
+  }
+
+  formatTime(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes.toString().padStart(2, "0")}:${remainingSeconds.toString().padStart(2, "0")}`;
+  }
+}
+
+// Initialize the timer app
+const timer = new ExerciseTimer();
