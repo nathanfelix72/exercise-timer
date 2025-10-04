@@ -295,11 +295,11 @@ class ExerciseTimer {
 
     const routineData = {
       name: routineName,
-      exercises: this.currentExercises.map(ex => ({
+      exercises: this.currentExercises.map((ex) => ({
         name: ex.name,
         duration: ex.duration,
-        type: ex.type
-      }))
+        type: ex.type,
+      })),
     };
 
     try {
@@ -346,9 +346,9 @@ class ExerciseTimer {
 
   async loadRoutines() {
     try {
-      const response = await fetch('/api/routines');
+      const response = await fetch("/api/routines");
       if (!response.ok) {
-        throw new Error('Failed to load routines');
+        throw new Error("Failed to load routines");
       }
       this.savedRoutines = await response.json();
       this.updateSavedRoutinesDisplay();
@@ -361,18 +361,18 @@ class ExerciseTimer {
 
   async saveRoutineToAPI(routineData) {
     try {
-      const response = await fetch('/api/routines', {
-        method: 'POST',
+      const response = await fetch("/api/routines", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
-        body: JSON.stringify(routineData)
+        body: JSON.stringify(routineData),
       });
-      
+
       if (!response.ok) {
-        throw new Error('Failed to save routine');
+        throw new Error("Failed to save routine");
       }
-      
+
       return await response.json();
     } catch (error) {
       console.error("Error saving routine:", error);
@@ -383,17 +383,17 @@ class ExerciseTimer {
   async updateRoutineInAPI(id, routineData) {
     try {
       const response = await fetch(`/api/routines/${id}`, {
-        method: 'PUT',
+        method: "PUT",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
-        body: JSON.stringify(routineData)
+        body: JSON.stringify(routineData),
       });
-      
+
       if (!response.ok) {
-        throw new Error('Failed to update routine');
+        throw new Error("Failed to update routine");
       }
-      
+
       return await response.json();
     } catch (error) {
       console.error("Error updating routine:", error);
@@ -404,13 +404,13 @@ class ExerciseTimer {
   async deleteRoutineFromAPI(id) {
     try {
       const response = await fetch(`/api/routines/${id}`, {
-        method: 'DELETE'
+        method: "DELETE",
       });
-      
+
       if (!response.ok) {
-        throw new Error('Failed to delete routine');
+        throw new Error("Failed to delete routine");
       }
-      
+
       return await response.json();
     } catch (error) {
       console.error("Error deleting routine:", error);

@@ -16,22 +16,26 @@ A modern exercise timer application with SQLite database storage for creating an
 ## Installation
 
 1. **Clone the repository**:
+
    ```bash
    git clone <your-repo-url>
    cd exercise-timer
    ```
 
 2. **Install dependencies**:
+
    ```bash
    npm install
    ```
 
 3. **Start the server**:
+
    ```bash
    npm start
    ```
-   
+
    Or for development with auto-restart:
+
    ```bash
    npm run dev
    ```
@@ -49,6 +53,7 @@ A modern exercise timer application with SQLite database storage for creating an
 ## Database Schema
 
 ### Routines Table
+
 - `id` - Primary key
 - `name` - Routine name
 - `total_duration` - Total duration in seconds
@@ -56,6 +61,7 @@ A modern exercise timer application with SQLite database storage for creating an
 - `updated_at` - Last update timestamp
 
 ### Exercises Table
+
 - `id` - Primary key
 - `routine_id` - Foreign key to routines table
 - `name` - Exercise name
@@ -92,6 +98,7 @@ A modern exercise timer application with SQLite database storage for creating an
 ## Development
 
 The application uses a simple REST API architecture:
+
 - Frontend files are served from the `public/` directory
 - Backend API handles all database operations
 - SQLite database file (`exercise_timer.db`) is created automatically
