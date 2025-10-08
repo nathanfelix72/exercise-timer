@@ -13,6 +13,10 @@ class ExerciseTimer {
     this.editingRoutineId = null;
     this.editingExerciseId = null;
 
+    // Wake Lock API for keeping screen awake
+    this.wakeLock = null;
+    this.wakeLockSupported = "wakeLock" in navigator;
+
     this.initializeElements();
     this.bindEvents();
     this.loadRoutines(); // Load routines from API
@@ -49,6 +53,7 @@ class ExerciseTimer {
     this.skipBtn = document.getElementById("skip-btn");
     this.resetBtn = document.getElementById("reset-btn");
     this.soundEnabledCheckbox = document.getElementById("sound-enabled");
+    this.wakeLockStatus = document.getElementById("wake-lock-status");
     this.progressRingCircle = document.querySelector(".progress-ring-circle");
     this.timerCircle = document.querySelector(".timer-circle");
     this.timerText = document.querySelector(".timer-text");
@@ -85,6 +90,14 @@ class ExerciseTimer {
     this.exerciseDurationInput.addEventListener("keypress", (e) => {
       if (e.key === "Enter") this.addExercise();
     });
+
+    // Handle visibility change to re-acquire wake lock if needed
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && this.isRunning && this.wakeLockSupported) {
+        // Re-acquire wake lock when returning to the page while timer is running
+        this.requestWakeLock();
+      }
+    });
   }
 
   async initializeAudio() {
@@ -116,6 +129,50 @@ class ExerciseTimer {
 
     oscillator.start(this.audioContext.currentTime);
     oscillator.stop(this.audioContext.currentTime + duration / 1000);
+  }
+
+  async requestWakeLock() {
+    if (!this.wakeLockSupported) {
+      console.log("Wake Lock API not supported");
+      return;
+    }
+
+    try {
+      this.wakeLock = await navigator.wakeLock.request("screen");
+      console.log("Screen wake lock acquired");
+
+      // Show wake lock status
+      if (this.wakeLockStatus) {
+        this.wakeLockStatus.style.display = "inline-block";
+      }
+
+      this.wakeLock.addEventListener("release", () => {
+        console.log("Screen wake lock released");
+        // Hide wake lock status when released
+        if (this.wakeLockStatus) {
+          this.wakeLockStatus.style.display = "none";
+        }
+      });
+    } catch (err) {
+      console.error("Failed to acquire wake lock:", err);
+    }
+  }
+
+  async releaseWakeLock() {
+    if (this.wakeLock) {
+      try {
+        await this.wakeLock.release();
+        this.wakeLock = null;
+        console.log("Screen wake lock released manually");
+
+        // Hide wake lock status
+        if (this.wakeLockStatus) {
+          this.wakeLockStatus.style.display = "none";
+        }
+      } catch (err) {
+        console.error("Failed to release wake lock:", err);
+      }
+    }
   }
 
   addExercise() {
@@ -563,6 +620,9 @@ class ExerciseTimer {
       this.audioContext.resume();
     }
 
+    // Request wake lock to keep screen on
+    this.requestWakeLock();
+
     this.isRunning = true;
     this.isPaused = false;
 
@@ -600,6 +660,9 @@ class ExerciseTimer {
     this.isRunning = false;
     this.timerText.classList.remove("warning");
     this.timerCircle.classList.remove("pulse");
+
+    // Release wake lock when timer stops
+    this.releaseWakeLock();
   }
 
   completeCurrentExercise() {
