@@ -175,6 +175,55 @@ class ExerciseTimer {
     }
   }
 
+  // Helper method to find next actual exercise (not break or prepare)
+  getNextExercise(currentIndex) {
+    for (
+      let i = currentIndex + 1;
+      i < this.currentRoutine.exercises.length;
+      i++
+    ) {
+      const exercise = this.currentRoutine.exercises[i];
+      if (exercise.type === "exercise") {
+        return exercise;
+      }
+    }
+    return null;
+  }
+
+  // Helper method to get current exercise number (not breaks/prepare)
+  getCurrentExerciseNumber(currentIndex) {
+    let count = 0;
+    for (let i = 0; i <= currentIndex; i++) {
+      if (
+        this.currentRoutine.exercises[i] &&
+        this.currentRoutine.exercises[i].type === "exercise"
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  // Helper method to count completed exercises (not breaks/prepare)
+  getCompletedExerciseCount(currentIndex) {
+    let count = 0;
+    for (let i = 0; i < currentIndex; i++) {
+      if (
+        this.currentRoutine.exercises[i] &&
+        this.currentRoutine.exercises[i].type === "exercise"
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  // Helper method to get total exercise count
+  getTotalExerciseCount() {
+    return this.currentRoutine.exercises.filter((ex) => ex.type === "exercise")
+      .length;
+  }
+
   addExercise() {
     const name = this.exerciseNameInput.value.trim();
     const duration = parseInt(this.exerciseDurationInput.value);
@@ -532,7 +581,11 @@ class ExerciseTimer {
     this.timerSection.style.display = "block";
 
     this.routineTitle.textContent = this.currentRoutine.name;
-    this.totalSteps.textContent = this.currentRoutine.exercises.length;
+    // Count only actual exercises (not breaks or prepare)
+    const exerciseCount = this.currentRoutine.exercises.filter(
+      (ex) => ex.type === "exercise"
+    ).length;
+    this.totalSteps.textContent = exerciseCount;
   }
 
   showRoutinesList() {
@@ -564,17 +617,32 @@ class ExerciseTimer {
     // Update time display
     this.timeRemainingDisplay.textContent = this.formatTime(this.timeRemaining);
 
-    // Update next exercise
-    if (nextExercise) {
-      this.nextExerciseName.textContent = nextExercise.name;
+    // Update next exercise (only show actual exercises, skip breaks)
+    const nextActualExercise = this.getNextExercise(this.currentExerciseIndex);
+    if (nextActualExercise) {
+      this.nextExerciseName.textContent = nextActualExercise.name;
     } else {
       this.nextExerciseName.textContent = "Finished!";
     }
 
-    // Update progress
-    this.currentStep.textContent = this.currentExerciseIndex + 1;
+    // Update progress (only count actual exercises)
+    const currentExerciseNumber = this.getCurrentExerciseNumber(
+      this.currentExerciseIndex
+    );
+    const totalExercises = this.getTotalExerciseCount();
+    const completedExercises = this.getCompletedExerciseCount(
+      this.currentExerciseIndex
+    );
+
+    // Show current exercise number if we're on an exercise, otherwise show completed count
+    if (currentExercise.type === "exercise") {
+      this.currentStep.textContent = currentExerciseNumber;
+    } else {
+      this.currentStep.textContent = completedExercises;
+    }
+
     const progressPercent =
-      (this.currentExerciseIndex / this.currentRoutine.exercises.length) * 100;
+      totalExercises > 0 ? (completedExercises / totalExercises) * 100 : 0;
     this.overallProgress.style.width = `${progressPercent}%`;
 
     // Update progress ring
